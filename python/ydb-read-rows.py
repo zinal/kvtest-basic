@@ -11,6 +11,9 @@ import ydb
 
 key_type = ydb.BulkUpsertColumns().add_column("key", ydb.PrimitiveType.Utf8)
 
+# Операции прогрева не входят в измерение чтения.
+WARMUP_READS = 1000
+
 def get_table_path(db_path,table_name, path=''):
     table_path = os.path.join(path, table_name)
     ydb_path = os.path.join(db_path, table_path)
@@ -154,9 +157,17 @@ def read_random_records_execute(driver, table_name, count, key_range):
         Время чтения в секундах и время на чтение (мс/запись)
     """
 
-    start_read = time.monotonic()
-    print(f"Начинаю чтение {count} случайных записей через transaction.execute...")
+    print(
+        f"Прогрев: {WARMUP_READS} операций чтения через transaction.execute "
+        f"(не входят в измерение)..."
+    )
     with ydb.QuerySessionPool(driver) as pool:
+        for _ in range(WARMUP_READS):
+            key = f"key_{random.randint(0, key_range - 1)}"
+            get_record_execute(pool, table_name, key)
+
+        print(f"Начинаю чтение {count} случайных записей через transaction.execute...")
+        start_read = time.monotonic()
         for _ in range(count):
             key = f"key_{random.randint(0, key_range - 1)}"
             get_record_execute(pool, table_name, key)
@@ -182,8 +193,16 @@ def read_random_records_table(driver, table_name, count, key_range):
         Время чтения в секундах и время на чтение (мс/запись)
     """
 
-    start_read = time.monotonic()
+    print(
+        f"Прогрев: {WARMUP_READS} операций чтения через read_table "
+        f"(не входят в измерение)..."
+    )
+    for _ in range(WARMUP_READS):
+        key = f"key_{random.randint(0, key_range - 1)}"
+        get_record_from_table(driver, table_name, key)
+
     print(f"Начинаю чтение {count} случайных записей через read_table...")
+    start_read = time.monotonic()
     for _ in range(count):
         key = f"key_{random.randint(0, key_range - 1)}"
         get_record_from_table(driver, table_name, key)
@@ -211,9 +230,18 @@ def read_random_records_retries(driver, table_name, count, key_range):
     """
     qtext = f"DECLARE $key AS Utf8; SELECT `value` FROM `{table_name}` WHERE `key` = $key"
 
-    start_read = time.monotonic()
-    print(f"Начинаю чтение {count} случайных записей через execute_with_retries...")
+    print(
+        f"Прогрев: {WARMUP_READS} операций чтения через execute_with_retries "
+        f"(не входят в измерение)..."
+    )
     with ydb.QuerySessionPool(driver) as pool:
+        for _ in range(WARMUP_READS):
+            key = f"key_{random.randint(0, key_range - 1)}"
+            rs = pool.execute_with_retries(qtext, {'$key': key})
+            _ = rs[0].rows[0].value
+
+        print(f"Начинаю чтение {count} случайных записей через execute_with_retries...")
+        start_read = time.monotonic()
         for _ in range(count):
             key = f"key_{random.randint(0, key_range - 1)}"
             rs = pool.execute_with_retries(qtext, {'$key': key})

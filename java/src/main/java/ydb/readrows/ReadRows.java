@@ -45,6 +45,7 @@ public final class ReadRows {
     private static final int DEFAULT_RECORDS = 1_000_000;
     private static final int DEFAULT_BATCH = 10_000;
     private static final int DEFAULT_READS = 10_000;
+    private static final int WARMUP_READS = 1_000;
     private static final String ALPHABET =
             "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
@@ -229,18 +230,26 @@ public final class ReadRows {
             case "table" -> "read_table";
             default -> "transaction.execute";
         };
-        System.out.printf("Начинаю чтение %d случайных записей через %s...%n", count, label);
-        long start = System.nanoTime();
         int upper = Math.max(keyRange, 1);
         String sql = "DECLARE $key AS Utf8; SELECT `value` FROM `" + tablePath + "` WHERE `key` = $key";
         ThreadLocalRandom random = ThreadLocalRandom.current();
-        for (int i = 0; i < count; i++) {
+        Runnable readOne = () -> {
             String key = "key_" + random.nextInt(upper);
             if ("table".equals(mode)) {
                 readRows(tableRetry, tablePath, key);
             } else {
                 readQuery(queryRetry, sql, key);
             }
+        };
+        System.out.printf(
+                "Прогрев: %d операций чтения через %s (не входят в измерение)...%n", WARMUP_READS, label);
+        for (int i = 0; i < WARMUP_READS; i++) {
+            readOne.run();
+        }
+        System.out.printf("Начинаю чтение %d случайных записей через %s...%n", count, label);
+        long start = System.nanoTime();
+        for (int i = 0; i < count; i++) {
+            readOne.run();
         }
         double elapsed = secondsSince(start);
         double ms = count > 0 ? elapsed / count * 1000 : 0;

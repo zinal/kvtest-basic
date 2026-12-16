@@ -30,6 +30,7 @@ const (
 	defaultRecords = 1_000_000
 	defaultBatch   = 10_000
 	defaultReads   = 10_000
+	warmupReads    = 1_000
 	alphabet       = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 )
 
@@ -226,24 +227,31 @@ func readRandom(ctx context.Context, db *ydb.Driver, mode, tablePath string, cou
 		"retries": "execute_with_retries",
 		"table":   "read_table",
 	}[mode]
-	fmt.Printf("Начинаю чтение %d случайных записей через %s...\n", count, label)
-	start := time.Now()
 	upper := keyRange
 	if upper < 1 {
 		upper = 1
 	}
-	for i := 0; i < count; i++ {
+	readOne := func() error {
 		key := fmt.Sprintf("key_%d", rand.IntN(upper))
-		var err error
 		switch mode {
 		case "retries":
-			err = readQueryRow(ctx, db, tablePath, key)
+			return readQueryRow(ctx, db, tablePath, key)
 		case "table":
-			err = readRows(ctx, db, tablePath, key)
+			return readRows(ctx, db, tablePath, key)
 		default:
-			err = readQueryDo(ctx, db, tablePath, key)
+			return readQueryDo(ctx, db, tablePath, key)
 		}
-		if err != nil {
+	}
+	fmt.Printf("Прогрев: %d операций чтения через %s (не входят в измерение)...\n", warmupReads, label)
+	for i := 0; i < warmupReads; i++ {
+		if err := readOne(); err != nil {
+			return err
+		}
+	}
+	fmt.Printf("Начинаю чтение %d случайных записей через %s...\n", count, label)
+	start := time.Now()
+	for i := 0; i < count; i++ {
+		if err := readOne(); err != nil {
 			return err
 		}
 	}
