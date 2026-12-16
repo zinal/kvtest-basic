@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/ydb-platform/ydb-go-sdk/v3"
+	"github.com/ydb-platform/ydb-go-sdk/v3/balancers"
 	"github.com/ydb-platform/ydb-go-sdk/v3/query"
 	"github.com/ydb-platform/ydb-go-sdk/v3/table"
 	"github.com/ydb-platform/ydb-go-sdk/v3/table/options"
@@ -43,6 +44,7 @@ func main() {
 	tableName := flag.String("table-name", defaultTable, "Имя таблицы")
 	dropTable := flag.Bool("drop-table", false, "Удалить таблицу перед началом теста")
 	skipSetup := flag.Bool("skip-setup", false, "Пропустить создание таблицы и вставку данных")
+	disableDiscovery := flag.Bool("disable-discovery", false, "Не выполнять Discovery и направлять запросы только на указанный endpoint")
 	totalRecords := flag.Int("total-records", defaultRecords, "Общее количество записей")
 	batchSize := flag.Int("batch-size", defaultBatch, "Размер транзакции")
 	readCount := flag.Int("read-count", defaultReads, "Количество чтений")
@@ -71,7 +73,7 @@ func main() {
 	}
 
 	ctx := context.Background()
-	db, err := openDriver(ctx, *endpoint, *database, *caFile)
+	db, err := openDriver(ctx, *endpoint, *database, *caFile, *disableDiscovery)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Подключение к YDB: %v\n", err)
 		os.Exit(1)
@@ -120,8 +122,14 @@ func main() {
 	}
 }
 
-func openDriver(ctx context.Context, endpoint, database, caFile string) (*ydb.Driver, error) {
+func openDriver(ctx context.Context, endpoint, database, caFile string, disableDiscovery bool) (*ydb.Driver, error) {
 	opts := []ydb.Option{ydb.WithDialTimeout(5 * time.Second)}
+	if disableDiscovery {
+		fmt.Printf("Discovery: отключён, запросы идут только на %s\n", endpoint)
+		opts = append(opts, ydb.WithBalancer(balancers.SingleConn()))
+	} else {
+		fmt.Println("Discovery: включён")
+	}
 	if user := os.Getenv("YDB_USER"); user != "" {
 		fmt.Printf("Аутентификация: пользователь %s\n", user)
 		opts = append(opts, ydb.WithStaticCredentials(user, os.Getenv("YDB_PASSWORD")))

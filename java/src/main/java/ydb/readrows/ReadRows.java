@@ -15,6 +15,7 @@ import tech.ydb.core.UnexpectedResultException;
 import tech.ydb.core.auth.StaticCredentials;
 import tech.ydb.core.grpc.GrpcTransport;
 import tech.ydb.core.grpc.GrpcTransportBuilder;
+import tech.ydb.core.impl.SingleChannelTransport;
 import tech.ydb.query.QueryClient;
 import tech.ydb.query.tools.QueryReader;
 import tech.ydb.query.tools.SessionRetryContext;
@@ -128,6 +129,11 @@ public final class ReadRows {
         } else if (args.endpoint.startsWith("grpcs://")) {
             System.out.println("TLS: сертификат не задан, используется хранилище доверия JVM.");
         }
+        if (args.disableDiscovery) {
+            System.out.printf("Discovery: отключён, запросы идут только на %s%n", args.endpoint);
+            return new SingleChannelTransport(builder);
+        }
+        System.out.println("Discovery: включён");
         return builder.build();
     }
 
@@ -310,6 +316,7 @@ public final class ReadRows {
         private String tableName = DEFAULT_TABLE;
         private boolean dropTable;
         private boolean skipSetup;
+        private boolean disableDiscovery;
         private int totalRecords = DEFAULT_RECORDS;
         private int batchSize = DEFAULT_BATCH;
         private int readCount = DEFAULT_READS;
@@ -326,6 +333,7 @@ public final class ReadRows {
                     case "--table-name" -> args.tableName = need(argv, ++i, name);
                     case "--drop-table" -> args.dropTable = true;
                     case "--skip-setup" -> args.skipSetup = true;
+                    case "--disable-discovery" -> args.disableDiscovery = true;
                     case "--total-records" -> args.totalRecords = parseInt(need(argv, ++i, name), name);
                     case "--batch-size" -> args.batchSize = parseInt(need(argv, ++i, name), name);
                     case "--read-count" -> args.readCount = parseInt(need(argv, ++i, name), name);
@@ -378,6 +386,7 @@ public final class ReadRows {
                           --table-name     Имя таблицы (по умолчанию od_test_table)
                           --drop-table     Удалить таблицу перед началом теста
                           --skip-setup     Пропустить создание таблицы и вставку данных
+                          --disable-discovery  Не выполнять Discovery, слать запросы только на --endpoint
                           --total-records  Общее количество записей (по умолчанию 1000000)
                           --batch-size     Размер порции bulk upsert (по умолчанию 10000)
                           --read-count     Количество чтений (по умолчанию 10000)

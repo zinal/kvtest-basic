@@ -286,11 +286,16 @@ def get_driver(args):
     root_certificates = load_root_certificates(args.ca_file)
     if args.endpoint.startswith("grpcs://") and root_certificates is None:
         print("TLS: сертификат не задан, используется сертификат Yandex Cloud по умолчанию.")
+    if args.disable_discovery:
+        print(f"Discovery: отключён, запросы идут только на {args.endpoint}")
+    else:
+        print("Discovery: включён")
     driver_config = ydb.DriverConfig(
         endpoint=args.endpoint,
         database=args.database,
         credentials=get_credentials(),
         root_certificates=root_certificates,
+        disable_discovery=args.disable_discovery,
     )
     return ydb.Driver(driver_config)
 
@@ -358,6 +363,8 @@ if __name__ == "__main__":
     parser.add_argument("--table-name", type=str, default=TABLE_NAME, help="Имя таблицы")
     parser.add_argument("--drop-table", action="store_true", help="Удалить таблицу перед началом теста")
     parser.add_argument("--skip-setup", action="store_true", help="Пропустить создание таблицы и вставку данных")
+    parser.add_argument("--disable-discovery", action="store_true",
+                        help="Не выполнять Discovery и направлять запросы только на указанный endpoint")
     parser.add_argument("--total-records", type=int, default=TOTAL_RECORDS, help="Общее количество записей")
     parser.add_argument("--batch-size", type=int, default=BATCH_SIZE, help="Размер транзакции")
     parser.add_argument("--read-count", type=int, default=READ_COUNT, help="Количество чтений")
