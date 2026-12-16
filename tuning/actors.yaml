@@ -1,0 +1,17 @@
+    actor_system_config:
+      use_auto_config: false
+      use_shared_threads: true
+      use_ring_queue: true
+      executor:
+        - {name: System, spin_threshold: '1', threads: 1, max_threads: 6, type: BASIC}
+        - {name: User,   spin_threshold: '2000', threads: 4, max_threads: 6, type: BASIC}
+        - {name: Batch,  spin_threshold: '1', threads: 1, max_threads: 6, type: BASIC}
+        - {name: IO, threads: 1, type: IO}
+        - {name: IC,     spin_threshold: '2000', threads: 1, max_threads: 6, time_per_mailbox_micro_secs: 100, max_avg_ping_deviation: 500, type: BASIC}
+      scheduler: {progress_threshold: '10000', resolution: '64', spin_threshold: '0'}
+      sys_executor: 0
+      user_executor: 1
+      batch_executor: 2
+      io_executor: 3
+      service_executor:
+        - {executor_id: 4, service_name: Interconnect}

@@ -8,6 +8,7 @@ import string
 import sys
 import time
 import ydb
+import ydb.iam
 
 key_type = ydb.BulkUpsertColumns().add_column("key", ydb.PrimitiveType.Utf8)
 
@@ -273,7 +274,14 @@ def load_root_certificates(path):
 
 
 def get_credentials():
-    """Логин и пароль из YDB_USER / YDB_PASSWORD, иначе остальные способы SDK."""
+    """Ключ сервисного аккаунта из YDB_SA_FILE, иначе логин и пароль из YDB_USER / YDB_PASSWORD."""
+    sa_file = (os.getenv("YDB_SA_FILE") or "").strip()
+    if sa_file:
+        if not os.path.isfile(sa_file):
+            print(f"Файл ключа сервисного аккаунта не найден: {sa_file}", file=sys.stderr)
+            sys.exit(1)
+        print(f"Аутентификация: ключ сервисного аккаунта {sa_file}")
+        return ydb.iam.ServiceAccountCredentials.from_file(sa_file)
     user = os.getenv("YDB_USER")
     if user:
         password = os.getenv("YDB_PASSWORD", "")
@@ -359,6 +367,7 @@ if __name__ == "__main__":
     parser.add_argument("--ca-file", type=str, default=None,
                         help="PEM корневого сертификата для TLS. "
                              "Если не задан, берётся YDB_SSL_ROOT_CERTIFICATES_FILE. "
+                             "Ключ сервисного аккаунта: переменная YDB_SA_FILE (приоритетнее логина). "
                              "Логин и пароль: переменные YDB_USER и YDB_PASSWORD")
     parser.add_argument("--table-name", type=str, default=TABLE_NAME, help="Имя таблицы")
     parser.add_argument("--drop-table", action="store_true", help="Удалить таблицу перед началом теста")

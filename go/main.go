@@ -4,7 +4,9 @@
 //	go run . -d /Root/testdb -e grpc://localhost:2136
 //	go run . -d /terttu1/db1 -e grpcs://host:2135 --ca-file ca.pem
 //
-// Логин и пароль берутся из YDB_USER и YDB_PASSWORD, если они заданы.
+// Ключ сервисного аккаунта берётся из YDB_SA_FILE.
+// Если заданы и YDB_SA_FILE, и YDB_USER, используется ключ.
+// Иначе логин и пароль берутся из YDB_USER и YDB_PASSWORD.
 // Корневой сертификат: --ca-file или YDB_SSL_ROOT_CERTIFICATES_FILE.
 package main
 
@@ -24,6 +26,7 @@ import (
 	"github.com/ydb-platform/ydb-go-sdk/v3/table/options"
 	"github.com/ydb-platform/ydb-go-sdk/v3/table/result/named"
 	"github.com/ydb-platform/ydb-go-sdk/v3/types"
+	yc "github.com/ydb-platform/ydb-go-yc"
 )
 
 const (
@@ -52,7 +55,8 @@ func main() {
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Тест производительности YDB\n\n")
 		flag.PrintDefaults()
-		fmt.Fprintf(os.Stderr, "\nЛогин и пароль: переменные YDB_USER и YDB_PASSWORD\n")
+		fmt.Fprintf(os.Stderr, "\nКлюч сервисного аккаунта: переменная YDB_SA_FILE (приоритетнее логина)\n")
+		fmt.Fprintf(os.Stderr, "Логин и пароль: переменные YDB_USER и YDB_PASSWORD\n")
 	}
 	flag.Parse()
 
@@ -130,7 +134,13 @@ func openDriver(ctx context.Context, endpoint, database, caFile string, disableD
 	} else {
 		fmt.Println("Discovery: включён")
 	}
-	if user := os.Getenv("YDB_USER"); user != "" {
+	if saFile := strings.TrimSpace(os.Getenv("YDB_SA_FILE")); saFile != "" {
+		if _, err := os.Stat(saFile); err != nil {
+			return nil, fmt.Errorf("файл ключа сервисного аккаунта не найден: %s", saFile)
+		}
+		fmt.Printf("Аутентификация: ключ сервисного аккаунта %s\n", saFile)
+		opts = append(opts, yc.WithServiceAccountKeyFileCredentials(saFile))
+	} else if user := os.Getenv("YDB_USER"); user != "" {
 		fmt.Printf("Аутентификация: пользователь %s\n", user)
 		opts = append(opts, ydb.WithStaticCredentials(user, os.Getenv("YDB_PASSWORD")))
 	}

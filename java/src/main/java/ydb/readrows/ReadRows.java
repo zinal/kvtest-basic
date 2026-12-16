@@ -12,6 +12,7 @@ import tech.ydb.common.transaction.TxMode;
 import tech.ydb.core.Status;
 import tech.ydb.core.StatusCode;
 import tech.ydb.core.UnexpectedResultException;
+import tech.ydb.auth.iam.CloudAuthHelper;
 import tech.ydb.core.auth.StaticCredentials;
 import tech.ydb.core.grpc.GrpcTransport;
 import tech.ydb.core.grpc.GrpcTransportBuilder;
@@ -37,7 +38,9 @@ import tech.ydb.table.values.Value;
  * mvn -q compile exec:java -Dexec.args="-d /terttu1/db1 -e grpcs://host:2135 --ca-file ca.pem"
  * </pre>
  *
- * Логин и пароль берутся из YDB_USER и YDB_PASSWORD, если они заданы.
+ * Ключ сервисного аккаунта берётся из YDB_SA_FILE.
+ * Если заданы и YDB_SA_FILE, и YDB_USER, используется ключ.
+ * Иначе логин и пароль берутся из YDB_USER и YDB_PASSWORD.
  * Корневой сертификат: --ca-file или YDB_SSL_ROOT_CERTIFICATES_FILE.
  */
 public final class ReadRows {
@@ -102,11 +105,21 @@ public final class ReadRows {
         builder.withConnectTimeout(Duration.ofSeconds(5));
         builder.withDiscoveryTimeout(Duration.ofSeconds(5));
 
-        String user = System.getenv("YDB_USER");
-        if (user != null && !user.isEmpty()) {
-            String password = System.getenv("YDB_PASSWORD");
-            System.out.printf("Аутентификация: пользователь %s%n", user);
-            builder.withAuthProvider(new StaticCredentials(user, password == null ? "" : password));
+        String saFile = System.getenv("YDB_SA_FILE");
+        if (saFile != null && !saFile.isBlank()) {
+            saFile = saFile.trim();
+            if (!Files.isRegularFile(Path.of(saFile))) {
+                throw new IllegalStateException("Файл ключа сервисного аккаунта не найден: " + saFile);
+            }
+            System.out.printf("Аутентификация: ключ сервисного аккаунта %s%n", saFile);
+            builder.withAuthProvider(CloudAuthHelper.getServiceAccountFileAuthProvider(saFile));
+        } else {
+            String user = System.getenv("YDB_USER");
+            if (user != null && !user.isEmpty()) {
+                String password = System.getenv("YDB_PASSWORD");
+                System.out.printf("Аутентификация: пользователь %s%n", user);
+                builder.withAuthProvider(new StaticCredentials(user, password == null ? "" : password));
+            }
         }
 
         String caFile = args.caFile;
@@ -392,6 +405,7 @@ public final class ReadRows {
                           --read-count     Количество чтений (по умолчанию 10000)
                           --read-mode      execute, retries или table
 
+                    Ключ сервисного аккаунта: переменная YDB_SA_FILE (приоритетнее логина)
                     Логин и пароль: переменные YDB_USER и YDB_PASSWORD
                     """);
         }
