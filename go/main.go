@@ -269,7 +269,7 @@ func readQueryDo(ctx context.Context, db *ydb.Driver, tablePath, key string) err
 	return db.Query().Do(ctx, func(ctx context.Context, s query.Session) error {
 		res, err := s.Query(ctx, queryText(tablePath),
 			queryParams(key),
-			query.WithTxControl(query.SerializableReadWriteTxControl()),
+			query.WithTxControl(query.SerializableReadWriteTxControl(query.CommitTx())),
 		)
 		if err != nil {
 			return err
@@ -297,7 +297,7 @@ func readQueryDo(ctx context.Context, db *ydb.Driver, tablePath, key string) err
 func readQueryRow(ctx context.Context, db *ydb.Driver, tablePath, key string) error {
 	row, err := db.Query().QueryRow(ctx, queryText(tablePath),
 		queryParams(key),
-		query.WithTxControl(query.SerializableReadWriteTxControl()),
+		query.WithTxControl(query.SerializableReadWriteTxControl(query.CommitTx())),
 		query.WithIdempotent(),
 	)
 	if err != nil {
