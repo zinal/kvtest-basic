@@ -348,8 +348,10 @@ func readRows(ctx context.Context, db *ydb.Driver, tablePath, key string) error 
 		return res.Err()
 	}
 	if res.NextRow() {
+		// Колонка без NOT NULL — Optional<Utf8>. Required не снимает Optional
+		// и сообщает PRIMITIVE_TYPE_ID_UNSPECIFIED.
 		var value string
-		if err = res.ScanNamed(named.Required("value", &value)); err != nil {
+		if err = res.ScanNamed(named.OptionalWithDefault("value", &value)); err != nil {
 			return err
 		}
 	}
